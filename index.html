@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Ghi âm phỏng vấn</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#101715">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Ghi phỏng vấn">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src 'self' blob:; img-src 'self' data:; connect-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="room" class="screen">
+  <header>
+    <div class="setup-only grow"><input id="sname" type="text" maxlength="80" placeholder="Tên buổi phỏng vấn" aria-label="Tên buổi phỏng vấn" autocomplete="off"></div>
+    <div class="live-only grow title" id="liveName"></div>
+    <button class="setup-only quiet" id="btnList">Buổi đã ghi</button>
+    <button class="live-only quiet" id="btnDim">Làm tối</button>
+  </header>
+  <div id="banner" role="alert" hidden></div>
+  <section id="area">
+    <div id="table"></div>
+    <div id="center">
+      <div class="setup-only stepper">
+        <span>Số đáp viên</span>
+        <div><button id="minus" aria-label="Bớt một đáp viên">−</button><output id="count">6</output><button id="plus" aria-label="Thêm một đáp viên">+</button></div>
+        <small>Chạm vào từng mic để nhập tên</small>
+      </div>
+      <div class="live-only">
+        <div id="timer">0:00:00</div>
+        <small id="fileNo"></small>
+        <div id="meter" aria-hidden="true"><i></i></div>
+        <div id="who" aria-live="polite">Ghi chung</div>
+        <small id="hint"></small>
+      </div>
+    </div>
+  </section>
+  <footer>
+    <button class="setup-only primary" id="btnStart">Bắt đầu ghi</button>
+    <button class="live-only" id="btnPause">Ngắt file</button>
+    <button class="live-only" id="btnMode"></button>
+    <button class="live-only stop" id="btnStop">Kết thúc</button>
+  </footer>
+</main>
+
+<main id="list" class="screen page" hidden>
+  <header><h1>Buổi đã ghi</h1><button class="quiet" id="listBack">Buổi mới</button></header>
+  <div id="sessions"></div>
+</main>
+
+<main id="detail" class="screen page" hidden>
+  <header><h1 id="dName"></h1><button class="quiet" id="dBack">Buổi đã ghi</button></header>
+  <p id="dInfo"></p>
+  <p id="dNote" class="note" hidden></p>
+  <button class="primary" id="dPrep">Chuẩn bị file để lưu</button>
+  <div id="dReady" hidden>
+    <button class="primary" id="dSave">Lưu file về máy</button>
+    <button id="dShare">Gửi qua ứng dụng khác</button>
+  </div>
+  <h2>Nghe lại</h2>
+  <div id="dParts"></div>
+  <h2>Thời gian đã gán tên</h2>
+  <div id="dPeople"></div>
+  <div class="row"><button id="dResume">Ghi tiếp buổi này</button><button class="danger" id="dDelete">Xóa buổi này</button></div>
+</main>
+
+<dialog id="nameDlg"><form method="dialog">
+  <label for="nameIn" id="nameLbl"></label>
+  <input id="nameIn" type="text" maxlength="40" autocomplete="off" enterkeyhint="next">
+  <p id="nameErr" class="err"></p>
+  <div class="row"><button type="button" id="nameDone">Xong</button><button type="submit" class="primary" id="nameNext">Người tiếp theo</button></div>
+</form></dialog>
+<dialog id="askDlg"><p id="askText"></p><div class="row"><button id="askNo">Quay lại</button><button id="askYes" class="primary"></button></div></dialog>
+<div id="dim" hidden><span>Đang ghi. Chạm hai lần để sáng lại.</span></div>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
