@@ -2,7 +2,8 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const L = globalThis.Logic;
-const COLORS = ['#f2efe6', '#5cc8ff', '#ffb347', '#8fe388', '#ff8fb1', '#c3a6ff', '#ffe45c', '#4fe0c6', '#ff8a65', '#a8c5ff', '#d4e157'];
+const COLORS = ['#f2efe6', '#5cc8ff', '#ffb347', '#8fe388', '#ff8fb1', '#c3a6ff', '#ffe45c', '#4fe0c6', '#ff8a65', '#a8c5ff', '#d4e157', '#ff6f61', '#7fd1ae', '#e6a8d7', '#c9b28a', '#6fa8ff', '#b8f2e6'];
+const MAX = 10; // số đáp viên nhiều nhất, chưa kể người điều phối
 const CHUNK_MS = 3000;
 const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 
@@ -33,7 +34,7 @@ const getSession = async id => req((await db()).transaction('sessions').objectSt
 const partChunks = async id => (await req((await db()).transaction('chunks').objectStore('chunks').index('part').getAll(id))).map(c => new Uint8Array(c.buf));
 
 /* ---------- Tiện ích giao diện ---------- */
-function show(id) { for (const s of ['room', 'list', 'detail']) $(s).hidden = s !== id; if (id === 'room') layoutSeats(); }
+function show(id) { for (const s of ['room', 'list', 'detail', 'player']) $(s).hidden = s !== id; if (id === 'room') layoutSeats(); }
 const alarms = new Map();
 function alarm(key, text) { text ? alarms.set(key, text) : alarms.delete(key); $('banner').hidden = !alarms.size; $('banner').textContent = [...alarms.values()].join(' '); }
 function ask(text, yes) {
@@ -50,14 +51,15 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 let people = [], live = null;
 const mk = i => ({ id: 'p' + i, role: i ? 'Đáp viên' : 'Điều phối', name: i ? '' : store.get('mod') || '', color: COLORS[i] });
 const fallback = (p, i) => p.name || (i ? `Đáp viên ${i}` : 'Mod');
-let count = Math.min(10, Math.max(1, +store.get('count') || 6));
-let spare = Array.from({ length: 11 }, (_, i) => mk(i));
-function setCount(n) { count = Math.min(10, Math.max(1, n)); store.set('count', count); people = spare.slice(0, count + 1); $('count').textContent = count; $('minus').disabled = count === 1; $('plus').disabled = count === 10; drawSeats(); }
+let count = Math.min(MAX, Math.max(1, +store.get('count') || 6));
+let spare = Array.from({ length: MAX + 1 }, (_, i) => mk(i));
+function setCount(n) { count = Math.min(MAX, Math.max(1, n)); store.set('count', count); people = spare.slice(0, count + 1); $('count').textContent = count; $('minus').disabled = count === 1; $('plus').disabled = count === MAX; drawSeats(); }
 function drawSeats() {
   $('table').replaceChildren(...people.map((p, i) => {
     const b = el('button', 'seat'); b.type = 'button'; b.dataset.i = i; b.style.setProperty('--c', p.color);
     const m = el('span', 'mic'); m.innerHTML = MIC;
-    b.append(m, el('b', p.name ? '' : 'blank', fallback(p, i)), el('i', '', i ? '' : 'Điều phối'));
+    const label = fallback(p, i), crowded = people.length > 11; b.classList.toggle('crowded', crowded);
+    b.append(m, el('b', p.name ? '' : 'blank', crowded ? label.replace(/^Đáp viên (?=\d+$)/, 'ĐV ') : label), el('i', '', i ? '' : 'Điều phối'));
     b.setAttribute('aria-label', 'Mic của ' + fallback(p, i));
     return b;
   }));
@@ -65,7 +67,7 @@ function drawSeats() {
 }
 function layoutSeats() {
   const w = $('area').clientWidth, h = $('area').clientHeight, seats = [...$('table').children]; if (!w || !seats.length) return;
-  const size = Math.max(66, Math.min(seats.length > 9 ? 78 : 92, h / 5.2)), rx = Math.min(w / 2 - size / 2, 360), ry = h / 2 - size / 2 - 10;
+  const size = seats.length > 11 ? Math.max(58, Math.min(76, h / 7.6)) : Math.max(66, Math.min(seats.length > 9 ? 78 : 92, h / 5.2)), rx = Math.min(w / 2 - size / 2, 360), ry = h / 2 - size / 2 - 10;
   // Chia đều theo chiều dài vành bàn (không theo góc) để các mic cách nhau như nhau.
   const N = 720, pts = [], len = [0];
   for (let k = 0; k <= N; k++) { const a = Math.PI / 2 + k / N * 2 * Math.PI; const q = v => Math.sign(v) * Math.abs(v) ** .6; pts.push([q(Math.cos(a)) * rx, q(Math.sin(a)) * ry]); if (k) len.push(len[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1])); }
@@ -186,7 +188,7 @@ function hookStream() {
   tr.onended = () => { if (live !== me || me.ending || me.paused) return; note('Mic bị dừng'); alarm('mic', 'Mic đã bị dừng. Đang thử bật lại.'); if (!document.hidden) revive(); };
   try {
     live.ac ??= new AudioContext(); live.src?.disconnect(); live.src = live.ac.createMediaStreamSource(live.stream);
-    live.an ??= live.ac.createAnalyser(); live.an.fftSize = 1024; live.src.connect(live.an);
+    live.an ??= live.ac.createAnalyser(); live.an.fftSize = 16384; live.src.connect(live.an);
   } catch (e) { console.warn(e); }
 }
 let lock;
@@ -221,7 +223,7 @@ $('btnStart').onclick = async () => {
   await begin({ id: String(Date.now()), name: $('sname').value.trim() || dflt, created: Date.now(), people: people.map((p, i) => ({ ...p, name: fallback(p, i) })), events: [], status: 'recording', exported: false });
   $('btnStart').disabled = false;
 };
-const buf = new Float32Array(1024);
+const buf = new Float32Array(16384);
 let ticks = 0;
 function tick() {
   if (!live) return; const now = Date.now();
@@ -260,7 +262,7 @@ async function stop() {
   document.body.classList.remove('live'); $('room').classList.remove('paused'); for (const k of ['mic', 'quiet', 'wake', 'bat', 'space']) alarm(k, ''); reset(); openDetail(me.s.id);
 }
 $('btnStop').onclick = async () => { if (await ask('Kết thúc buổi ghi âm?', 'Kết thúc')) stop(); };
-function reset() { spare = Array.from({ length: 11 }, (_, i) => mk(i)); $('sname').value = ''; setCount(count); }
+function reset() { spare = Array.from({ length: MAX + 1 }, (_, i) => mk(i)); $('sname').value = ''; setCount(count); }
 
 document.addEventListener('visibilitychange', () => {
   if (!live) return;
@@ -306,10 +308,7 @@ async function openDetail(id) {
   const bad = s.events.filter(e => /ngắt|dừng|đột ngột|Không nhận|Rời khỏi/.test(e.text));
   $('dNote').hidden = !bad.length; $('dNote').textContent = bad.length ? `Có ${bad.length} lần gián đoạn: ${bad.slice(0, 5).map(e => `${new Date(e.t).toLocaleTimeString('vi-VN')} ${e.text.toLowerCase()}`).join('; ')}${bad.length > 5 ? '…' : ''}. Hãy nghe lại quanh các lúc này.` : '';
   $('dReady').hidden = true; $('dPrep').hidden = false; $('dPrep').disabled = !lay.length; $('dPrep').textContent = 'Chuẩn bị file để lưu';
-  $('dParts').replaceChildren(...lay.map(p => {
-    const b = el('button', 'item'); b.append(el('span', '', `File ${p.n}`), el('small', '', L.clock(p.len)));
-    b.onclick = async () => { const a = el('audio'); a.controls = true; a.src = URL.createObjectURL(new Blob(await partChunks(p.id), { type: p.mime.split(';')[0] })); const w = el('div', 'item'); w.append(a); b.replaceWith(w); a.play().catch(() => {}); }; return b;
-  }));
+  $('dPlay').disabled = !lay.length;
   const segs = L.segments(parts, tags, s.people), smp = L.samples(segs, s.people);
   $('dPeople').replaceChildren(...s.people.map(p => {
     const d = el('div', 'item'), n = el('span'), dot = el('i', 'dot'); dot.style.setProperty('--c', p.color); n.append(dot, p.name);
@@ -338,6 +337,89 @@ $('dDelete').onclick = async () => {
   const d = await db(), keys = []; for (const p of c.parts) keys.push(...await req(d.transaction('chunks').objectStore('chunks').index('part').getAllKeys(p.id)));
   await tx(['sessions', 'parts', 'tags', 'chunks'], t => { t.objectStore('sessions').delete(c.s.id); c.parts.forEach(p => t.objectStore('parts').delete(p.id)); c.tags.forEach(g => t.objectStore('tags').delete(g.id)); keys.forEach(k => t.objectStore('chunks').delete(k)); }); openList();
 };
+/* ---------- Nghe lại theo người nói ---------- */
+let pl = null;
+const RATES = [1, 1.25, 1.5, 2, .75];
+async function openPlayer() {
+  const { s, parts, tags } = cur, lay = L.layout(parts), turns = L.turns(parts, tags), total = lay.reduce((a, p) => a + p.len, 0);
+  const by = Object.fromEntries(s.people.map(p => [p.id, p])), au = new Audio();
+  const me = pl = { lay, turns, total, by, au, part: null, only: null, rate: 0, g: 0, urls: new Map(), row: null, job: 0 };
+  au.preload = 'auto'; au.preservesPitch = true;
+  $('pName').textContent = s.name; $('pLen').textContent = L.clock(total); $('pSeek').max = total; $('pRate').textContent = '1x'; $('pMsg').hidden = true;
+  $('pRows').replaceChildren(...s.people.map(p => {
+    const r = el('div', 'lane'), b = el('button', '', p.name), t = el('div', 'track'); r.style.setProperty('--c', p.color); r.dataset.pid = p.id;
+    b.setAttribute('aria-pressed', 'false'); b.title = 'Chỉ nghe ' + p.name; b.disabled = !turns.some(x => x.pids.includes(p.id)); b.onclick = () => solo(me.only === p.id ? null : p.id);
+    for (const x of turns) if (x.pids.includes(p.id)) { const i = el('i'); i.style.left = x.a / total * 100 + '%'; i.style.width = (x.b - x.a) / total * 100 + '%'; t.append(i); }
+    r.append(b, t); return r;
+  }));
+  $('pTurns').replaceChildren(...turns.map((x, i) => {
+    // Khoảng trống dưới 1 giây giữa hai lần đè không cần hiện thành một dòng.
+    if (!x.pids.length && x.b - x.a < 1) return null;
+    const b = el('button', 'turn' + (x.pids.length ? '' : ' none')), n = el('span'); b.dataset.i = i;
+    for (const id of x.pids) { const d = el('i', 'dot'); d.style.setProperty('--c', by[id].color); n.append(d); }
+    n.append(x.pids.length ? x.pids.map(id => by[id].name).join(' + ') : 'Chưa gán tên');
+    b.append(el('small', '', L.clock(x.a)), n, el('small', '', L.clock(x.b - x.a).replace(/^0:/, ''))); b.onclick = () => { if (me.only && !x.pids.includes(me.only)) solo(null, true); go(x.a, true); }; return b;
+  }).filter(Boolean));
+  const watch = () => { if (pl !== me || !me.part || me.moving) return; me.g = me.part.offset + Math.min(au.currentTime, me.part.len); if (au.currentTime >= me.part.len) return nextPart(); follow(); };
+  au.ontimeupdate = watch; me.timer = setInterval(() => { if (me.want) watch(); }, 60);
+  au.onended = () => { if (pl === me && !me.moving) nextPart(); };
+  // Đổi file làm trình duyệt tự dừng mà không báo, nên app tự nhớ người dùng đang muốn nghe hay dừng.
+  au.onpause = () => { if (pl === me && !me.moving && !au.ended) want(false); };
+  want(false); show('player'); draw(); await go(0, false);
+}
+// Hai lần tua sát nhau vào cùng một file phải cùng chờ file đó mở xong.
+function want(v) { pl.want = v; $('pPlay').textContent = v ? 'Dừng' : 'Nghe'; }
+const halt = () => { want(false); pl.au.pause(); };
+function load(p) { if (pl.part !== p) pl.ready = open(p); return pl.ready; }
+async function open(p) {
+  const me = pl; me.part = p;
+  if (!me.urls.has(p.n)) me.urls.set(p.n, URL.createObjectURL(new Blob(await partChunks(p.id), { type: p.mime.split(';')[0] })));
+  if (pl !== me || me.part !== p) return;
+  me.au.src = me.urls.get(p.n);
+  const once = (n, t = 8000) => new Promise((ok, no) => { const c = f => () => { clearTimeout(k); me.au.removeEventListener(n, A); me.au.removeEventListener('error', B); f(); }, A = c(ok), B = c(() => no(me.au.error)), k = setTimeout(c(() => no(new Error('quá lâu'))), t); me.au.addEventListener(n, A); me.au.addEventListener('error', B); });
+  await once('loadedmetadata');
+  // File ghi trực tiếp có thể không ghi sẵn độ dài: nhảy tới cuối một lần để trình duyệt tự dò, sau đó tua được.
+  if (me.au.duration === Infinity) { const w = once('durationchange', 20000); me.au.currentTime = 1e7; await w; }
+  me.au.playbackRate = RATES[me.rate];
+}
+async function go(g, play = pl.want) {
+  const me = pl, job = ++me.job; want(play); me.g = g = Math.max(0, Math.min(g, me.total - .05));
+  if (play && !allowed()) { const n = me.turns.find(x => x.a > g && x.pids.includes(me.only)); if (!n) { halt(); draw(); return; } me.g = g = n.a; }
+  draw();
+  const p = me.lay.find(x => g < x.offset + x.len) || me.lay.at(-1);
+  me.moving = true;
+  try { await load(p); if (pl !== me || job !== me.job) return; me.au.currentTime = g - p.offset; if (me.want) await me.au.play(); $('pMsg').hidden = true; }
+  catch (e) { if (pl === me && job === me.job && e?.name !== 'AbortError') { console.error(e); me.part = null; want(false); $('pMsg').hidden = false; $('pMsg').textContent = 'Không phát được file này trên máy. Hãy lưu file zip rồi nghe bằng máy tính.'; } }
+  finally { if (job === me.job) me.moving = false; }
+}
+function nextPart() { const n = pl.lay[pl.lay.indexOf(pl.part) + 1]; if (!n) { halt(); return; } if (pl.only) { pl.g = n.offset; if (!allowed()) return jump(); } go(n.offset, true); }
+// Trình duyệt tua lệch vài mili giây; cộng 0,05 giây để không rơi nhầm về lượt trước.
+const turnAt = g => { g += .05; let a = 0, b = pl.turns.length - 1; while (a < b) { const m = (a + b + 1) >> 1; pl.turns[m].a <= g ? a = m : b = m - 1; } return a; };
+const allowed = () => !pl.only || pl.turns[turnAt(pl.g)].pids.includes(pl.only);
+function jump() { const n = pl.turns.find(x => x.a > pl.g + .05 && x.pids.includes(pl.only)); if (n) go(n.a, true); else halt(); }
+function follow() { if (pl.want && !allowed()) return jump(); draw(); }
+function solo(pid, stay) {
+  pl.only = pid; for (const r of $('pRows').children) { const on = r.dataset.pid === pid; r.classList.toggle('off', !!pid && !on); r.firstChild.setAttribute('aria-pressed', on); }
+  for (const b of $('pTurns').children) b.hidden = !!pid && !pl.turns[b.dataset.i].pids.includes(pid);
+  $('pLabel').textContent = pid ? `Chỉ nghe ${pl.by[pid].name}` : 'Đang nói'; if (stay) return;
+  if (pid && !allowed()) { const n = pl.turns.find(x => x.a > pl.g && x.pids.includes(pid)) || pl.turns.find(x => x.pids.includes(pid)); go(n.a); } else draw();
+}
+function draw() {
+  const i = turnAt(pl.g), x = pl.turns[i];
+  $('pTime').textContent = L.clock(pl.g); if (!pl.drag) $('pSeek').value = pl.g; $('pLanes').style.setProperty('--at', pl.g / pl.total);
+  if (pl.shown === i) return; pl.shown = i;
+  $('pWho').replaceChildren(...(x.pids.length ? x.pids.map(id => { const c = el('span', 'chip', pl.by[id].name); c.style.setProperty('--c', pl.by[id].color); return c; }) : [el('span', 'chip none', 'Chưa gán tên')]));
+  pl.row?.classList.remove('now'); pl.row = $('pTurns').querySelector(`[data-i="${i}"]`);
+  if (pl.row) { pl.row.classList.add('now'); const box = $('pTurns'), r = pl.row; if (!r.hidden) box.scrollTop = r.offsetTop - box.offsetTop - box.clientHeight / 3; }
+}
+function closePlayer() { if (!pl) return; const me = pl; pl = null; clearInterval(me.timer); me.au.pause(); me.au.removeAttribute('src'); me.urls.forEach(u => URL.revokeObjectURL(u)); }
+$('dPlay').onclick = openPlayer; $('pBack').onclick = () => { closePlayer(); show('detail'); };
+$('pPlay').onclick = () => { if (pl.want) return halt(); if (pl.g >= pl.total - .2) return go(0, true); allowed() ? go(pl.g, true) : jump(); };
+$('pPrev').onclick = () => go(pl.g - 10); $('pNext').onclick = () => go(pl.g + 10);
+$('pRate').onclick = () => { pl.rate = (pl.rate + 1) % RATES.length; pl.au.playbackRate = RATES[pl.rate]; $('pRate').textContent = String(RATES[pl.rate]).replace('.', ',') + 'x'; };
+$('pSeek').oninput = () => { pl.drag = true; pl.g = +$('pSeek').value; draw(); }; $('pSeek').onchange = () => { pl.drag = false; go(+$('pSeek').value); };
+$('pRows').addEventListener('click', e => { const t = e.target.closest('.track'); if (t) { const r = t.getBoundingClientRect(); go((e.clientX - r.left) / r.width * pl.total); } });
+
 $('btnList').onclick = $('dBack').onclick = openList; $('listBack').onclick = () => { show('room'); };
 
 setCount(count); show('room');

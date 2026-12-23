@@ -42,6 +42,25 @@ function samples(segs, people) {
   }
   return res;
 }
+// Chia cả buổi thành các lượt liên tiếp: mỗi lượt là một nhóm người đang được gán (rỗng = chưa gán tên).
+function turns(parts, tags) {
+  const out = [];
+  for (const p of layout(parts)) {
+    const ev = [];
+    for (const t of tags) { const a = Math.max(t.start, p.start), b = Math.min(t.end ?? p.effEnd, p.effEnd); if (b > a) ev.push([a, 1, t.pid], [b, -1, t.pid]); }
+    ev.sort((x, y) => x[0] - y[0] || x[1] - y[1]); ev.push([p.effEnd, 0, null]);
+    const on = new Map(); let at = p.start;
+    for (const [t, d, pid] of ev) {
+      if (t > at) {
+        const pids = [...on.keys()].sort(), a = p.offset + (at - p.start) / 1000, b = p.offset + (t - p.start) / 1000, last = out.at(-1);
+        if (last && last.doan === p.n && last.pids.join() === pids.join()) last.b = b; else out.push({ a, b, pids, doan: p.n });
+        at = t;
+      }
+      if (d) { const n = (on.get(pid) || 0) + d; n ? on.set(pid, n) : on.delete(pid); }
+    }
+  }
+  return out;
+}
 const csvCell = v => { v = String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
 function documents(session, parts, tags) {
   const lay = layout(parts), segs = segments(parts, tags, session.people), smp = samples(segs, session.people);
@@ -106,5 +125,5 @@ class Zip {
     return new Blob([...this.body, ...this.dir, v.buffer], { type: 'application/zip' });
   }
 }
-globalThis.Logic = { clock, clockMs, slug, layout, segments, samples, documents, Zip };
+globalThis.Logic = { clock, clockMs, slug, layout, segments, samples, turns, documents, Zip };
 })();

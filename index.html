@@ -58,16 +58,25 @@
   <header><h1 id="dName"></h1><button class="quiet" id="dBack">Buổi đã ghi</button></header>
   <p id="dInfo"></p>
   <p id="dNote" class="note" hidden></p>
-  <button class="primary" id="dPrep">Chuẩn bị file để lưu</button>
+  <button class="primary" id="dPlay">Nghe lại theo người nói</button>
+  <button id="dPrep">Chuẩn bị file để lưu</button>
   <div id="dReady" hidden>
     <button class="primary" id="dSave">Lưu file về máy</button>
     <button id="dShare">Gửi qua ứng dụng khác</button>
   </div>
-  <h2>Nghe lại</h2>
-  <div id="dParts"></div>
   <h2>Thời gian đã gán tên</h2>
   <div id="dPeople"></div>
   <div class="row"><button id="dResume">Ghi tiếp buổi này</button><button class="danger" id="dDelete">Xóa buổi này</button></div>
+</main>
+
+<main id="player" class="screen" hidden>
+  <header><h1 id="pName"></h1><button class="quiet" id="pBack">Quay lại</button></header>
+  <section id="pNow" aria-live="off"><small id="pLabel">Đang nói</small><div id="pWho"></div></section>
+  <div id="pLanes"><div id="pRows"></div><i id="pHead"></i></div>
+  <div class="pBar"><span id="pTime">0:00:00</span><input id="pSeek" type="range" min="0" step="0.1" value="0" aria-label="Vị trí nghe"><span id="pLen"></span></div>
+  <div class="row pCtl"><button id="pPrev" aria-label="Lùi 10 giây">−10 giây</button><button id="pPlay" class="primary">Nghe</button><button id="pNext" aria-label="Tới 10 giây">+10 giây</button><button id="pRate" aria-label="Tốc độ nghe">1x</button></div>
+  <p id="pMsg" class="err" hidden></p>
+  <div id="pTurns"></div>
 </main>
 
 <dialog id="nameDlg"><form method="dialog">
